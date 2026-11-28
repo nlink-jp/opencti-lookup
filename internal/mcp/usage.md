@@ -247,5 +247,4 @@ with `isError: true`.
 | `work_dir_not_found` | `work_dir` does not exist or is not a directory. | Create it, or pass one that exists. |
 | `work_dir_not_writable` | `work_dir` cannot take a new file. | Pass a directory you can write. |
 | `work_dir_denied` | `work_dir` is a system location, a credential or agent-control directory, or this server's configuration directory; `details.reason` says which. | Pass your session or working directory instead. |
-| `unknown_tool` | No tool by that name. | Call `get_usage` for the list. |
 | `internal_error` | An error nothing classified. | Report it; the message says what failed. |

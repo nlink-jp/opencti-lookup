@@ -1,10 +1,10 @@
 package mcp
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,12 +26,11 @@ func serverWith(eng Engine, configDir string) *Server {
 
 func run(t *testing.T, srv *Server, frames ...string) []map[string]any {
 	t.Helper()
-	var out bytes.Buffer
-	if err := srv.Serve(context.Background(), strings.NewReader(strings.Join(frames, "\n")+"\n"), &out); err != nil {
-		t.Fatal(err)
-	}
+	out := serveOverClient(t, func(ctx context.Context, in io.Reader, w io.Writer) error {
+		return srv.Serve(ctx, in, w)
+	}, strings.Join(frames, "\n"))
 	var replies []map[string]any
-	dec := json.NewDecoder(&out)
+	dec := json.NewDecoder(out)
 	for dec.More() {
 		var m map[string]any
 		if err := dec.Decode(&m); err != nil {

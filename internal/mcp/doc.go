@@ -1,4 +1,5 @@
-// Package mcp is a dependency-free stdio JSON-RPC 2.0 MCP server over the
+// Package mcp is opencti-lookup's stdio MCP server, speaking both eras of the
+// protocol through nlink-jp/mcp's server.ToolServer (ADR-0001), over the
 // shared engine, answering lookup_ioc, search_threats, get_entity,
 // get_related, get_reports, list_recent, get_report_file, server_status and
 // get_usage.
@@ -24,6 +25,6 @@
 // Arguments are decoded strictly (decodeArgs): an undeclared argument is
 // refused by name, for every tool including those that take none.
 //
-// A closing stdin is the shutdown signal. An MCP cancellation notification may
-// be ignored by its receiver, so nothing here depends on one arriving.
+// The server ends at end of input, answering every request that arrived, or
+// on SIGINT or SIGTERM; notifications/cancelled cancels the one call it names.
 package mcp

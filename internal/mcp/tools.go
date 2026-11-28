@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
 
@@ -31,7 +32,6 @@ const (
 // any package under internal/ must be documented in usage.md; a meta-test
 // pins that.
 const (
-	CodeUnknownTool = "unknown_tool"
 	// CodeTooLarge: a result crossed the server's byte ceiling and could not
 	// be cut cleanly at its tail.
 	CodeTooLarge = "response_too_large"
@@ -279,7 +279,9 @@ func (s *Server) dispatch(ctx context.Context, name string, args json.RawMessage
 		}
 		return rawText(UsageDoc()), nil
 	default:
-		return nil, &argError{code: CodeUnknownTool, msg: "unknown tool: " + name + " (call get_usage for the tool list)"}
+		// Not reached: the protocol layer refuses a tool it did not register
+		// (-32602), so an unknown tool never reaches the model as a result.
+		return nil, fmt.Errorf("unknown tool: %s", name)
 	}
 }
 

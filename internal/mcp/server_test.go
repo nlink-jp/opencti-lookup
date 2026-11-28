@@ -1,7 +1,6 @@
 package mcp
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -84,13 +83,12 @@ func mimeOf(*stubEngine) string { return "text/plain" }
 // exchange runs the server over the given frames and returns its replies.
 func exchange(t *testing.T, eng Engine, frames ...string) []map[string]any {
 	t.Helper()
-	var out bytes.Buffer
 	srv := &Server{Eng: eng, Version: "v-test"}
-	if err := srv.Serve(context.Background(), strings.NewReader(strings.Join(frames, "\n")+"\n"), &out); err != nil {
-		t.Fatal(err)
-	}
+	out := serveOverClient(t, func(ctx context.Context, in io.Reader, w io.Writer) error {
+		return srv.Serve(ctx, in, w)
+	}, strings.Join(frames, "\n"))
 	var replies []map[string]any
-	dec := json.NewDecoder(&out)
+	dec := json.NewDecoder(out)
 	for dec.More() {
 		var m map[string]any
 		if err := dec.Decode(&m); err != nil {
@@ -120,14 +118,10 @@ func toolResult(t *testing.T, reply map[string]any) (string, bool) {
 func TestProtocol(t *testing.T) {
 	r := exchange(t, &stubEngine{},
 		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`,
-		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
 		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
-		`{"jsonrpc":"2.0","id":3,"method":"ping"}`,
-		`{"jsonrpc":"2.0","id":4,"method":"no/such"}`,
-		`not json`,
 	)
-	if len(r) != 5 {
-		t.Fatalf("%d replies (a notification must not be answered): %v", len(r), r)
+	if len(r) != 2 {
+		t.Fatalf("%d replies: %v", len(r), r)
 	}
 	info := r[0]["result"].(map[string]any)
 	if info["serverInfo"].(map[string]any)["version"] != "v-test" || !strings.Contains(info["instructions"].(string), "get_usage") {
@@ -142,9 +136,6 @@ func TestProtocol(t *testing.T) {
 		if schema["additionalProperties"] != false {
 			t.Errorf("%v: schema not closed", tl.(map[string]any)["name"])
 		}
-	}
-	if r[3]["error"].(map[string]any)["code"] != float64(-32601) || r[4]["error"].(map[string]any)["code"] != float64(-32700) {
-		t.Fatalf("errors %v %v", r[3], r[4])
 	}
 }
 
@@ -193,9 +184,8 @@ func TestUndeclaredArgumentsAreRefused(t *testing.T) {
 		callFrame(1, ToolGetRelated, `{"id":"x","targettypes":["Malware"]}`),
 		callFrame(2, ToolServerStatus, `{"verbose":true}`),
 		callFrame(3, ToolLookupIOC, `{"values":"192.0.2.10"}`),
-		callFrame(4, "no_such_tool", `{}`),
 	)
-	codes := []string{engine.CodeInvalidArgument, engine.CodeInvalidArgument, engine.CodeInvalidArgument, CodeUnknownTool}
+	codes := []string{engine.CodeInvalidArgument, engine.CodeInvalidArgument, engine.CodeInvalidArgument}
 	for i, reply := range r {
 		text, isErr := toolResult(t, reply)
 		var e map[string]string
