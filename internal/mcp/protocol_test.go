@@ -75,3 +75,37 @@ func TestEveryToolRefusesAnUndeclaredArgumentByName(t *testing.T) {
 		}
 	}
 }
+
+// encoding/json matches names case-insensitively; the schema does not. Every
+// declared argument, spelt with a capital first letter, is refused by name.
+func TestAnArgumentInAnotherCaseIsRefused(t *testing.T) {
+	cl := openWith(t, famBServe(t), client.Options{})
+	for _, def := range toolDefinitions() {
+		name, _ := def["name"].(string)
+		schema, _ := def["inputSchema"].(map[string]any)
+		props, _ := schema["properties"].(map[string]any)
+		for prop, spec := range props {
+			other := strings.ToUpper(prop[:1]) + prop[1:]
+			if other == prop {
+				continue
+			}
+			v := `"x"`
+			if m, ok := spec.(map[string]any); ok {
+				switch m["type"] {
+				case "integer", "number":
+					v = "1"
+				case "boolean":
+					v = "true"
+				case "array":
+					v = "[]"
+				case "object":
+					v = "{}"
+				}
+			}
+			text, isErr := callText(t, cl, name, `{"`+other+`":`+v+`}`)
+			if !isErr || !strings.Contains(errMessage(t, text), `unknown field "`+other+`"`) {
+				t.Errorf("%s accepted %q for %q: %s", name, other, prop, text)
+			}
+		}
+	}
+}
