@@ -104,6 +104,15 @@ rewritten on nlink-jp/toml instead of the siblings' hand-written TOML subset.
 
 ## Gotchas
 
+- **The MCP protocol is nlink-jp/mcp's** (ADR-0001, organization ADR-030 §6).
+  `internal/mcp` never handles `initialize` or `server/discover` itself: `Serve`
+  registers `toolDefinitions()` on a `server.ToolServer` and each handler calls
+  `callTool`. Tests replay their requests through the module's `client`
+  (`clienttest_test.go`) and run its three probe clients; do not write the
+  handshake by hand in a test. Before initialize, `tools/*` is -32602 — the
+  module's rule, not a defect. Argument names are matched exactly
+  (`decodeArgs`, `argNames`).
+
 Measured on OpenCTI 6.7.4 (2026-11-06). Re-measure before trusting them on
 another version.
 
