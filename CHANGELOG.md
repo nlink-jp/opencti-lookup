@@ -25,9 +25,11 @@ adheres to [Semantic Versioning](https://semver.org/).
     refused with -32602 (an unknown method was -32601);
   - `arguments` that is not an object is refused with -32602;
   - a request with `"id":null` gets -32600 (a `tools/call` with a null id was
-    taken for a notification and not answered), and so does one without
+    taken for a notification and not answered, and `initialize`, `ping` and
+    `tools/list` were answered with a null id), and so does one without
     `"jsonrpc":"2.0"`;
-  - a batch gets -32600 (it was a parse error);
+  - a batch gets -32600 (it was a parse error); a parse error is answered
+    "parse error" without the decoder's detail;
   - a line over 16 MiB gets -32600 and reading goes on (it ended the server
     with an error);
   - a panic in a tool is answered -32603 and the server goes on (it crashed);

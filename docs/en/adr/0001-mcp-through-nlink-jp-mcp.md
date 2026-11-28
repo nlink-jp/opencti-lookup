@@ -22,7 +22,8 @@ Follow the common policy (nlink-jp/mcp's `docs/en/server-migration.md`, v0.3.0) 
 
 1. **The shape seen from outside stays (policy §2).** `(*Server).Serve(ctx, stdin, stdout)` keeps its shape. Inside it is a
    `server.ToolServer`: the tools are registered in `toolDefinitions()` order and each handler calls
-   `callTool(ctx, name, args)`. The hand-written read/write loop, handshake and `rpcError` go.
+   `callTool(ctx, name, args, meta)`: the request's `_meta` (`req.Meta`, in either era) goes into the ctx, where
+   `requestMeta` reads `jp.nlink/work_dir` for `get_report_file` as before. The hand-written read/write loop, handshake and `rpcError` go.
 2. **Options (policy §2)**: `Workers` 1, `QueueDepth` 256, a `slog` to stderr (Warn and above). Name, version and
    instructions as today.
 3. **Tool failures (policy §3)**: strict decoding through `decodeArgs` and the isError texts stay; argument names are
@@ -32,12 +33,13 @@ Follow the common policy (nlink-jp/mcp's `docs/en/server-migration.md`, v0.3.0) 
    - `tools/*` and unknown methods before initialize are -32602 (an unknown method was -32601), and so are
      `arguments` that is not an object.
    - A request with `"id":null` gets -32600 (a `tools/call` with a null id was taken for a notification and not
-     answered); so does a request without `"jsonrpc"`.
-   - A batch gets -32600 (it was a parse error). A line over 16 MiB gets -32600 and reading goes on (it ended the
+     answered, and `initialize`, `ping` and `tools/list` were answered with a null id); so does a request without
+     `"jsonrpc"`.
+   - A batch gets -32600 (it was a parse error); a parse error is answered "parse error" without the decoder's detail. A line over 16 MiB gets -32600 and reading goes on (it ended the
      server with an error).
    - A panic in a tool is answered -32603 and the server goes on; up to 256 calls wait, more get -32603 "server busy".
    - The version moves from a fixed 2024-11-05 to legacy negotiation and the modern era.
-5. **Cancellation (policy §5)**: `notifications/cancelled` now cancels the call's ctx. A cancelled call stops its OpenCTI request; a cancelled `get_report_file` removes its temporary file and saves nothing (a test pins it).
+5. **Cancellation (policy §5)**: `notifications/cancelled` now cancels the call's ctx. A cancelled call stops its OpenCTI request; a cancelled `get_report_file` removes its temporary file and saves nothing (a test pins it). A SIGTERM past the shutdown grace while a download does not stop could leave its `.opencti-lookup-*.part` in the work directory; the download follows the ctx, so this needs a read that ignores it.
 6. **Signals (policy §2)**: the `mcp` subcommand passes `Serve` a ctx cancelled by SIGINT and SIGTERM.
 7. **Dependency and version**: `github.com/nlink-jp/mcp` is added; minor (v0.2.0).
 

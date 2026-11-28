@@ -164,7 +164,7 @@ An empty result is reported as "nothing found" only when every query succeeded.
 
 ## 3. Design Decisions
 
-- **Go, standard library only**, matching the sibling lookups. pycti (Filigran's
+- **Go, standard library only**, matching the sibling lookups. *(Note 2026-11-28: the MCP protocol layer now comes from the organization's module nlink-jp/mcp, written on the same rule — ADR-0001, organization ADR-030. pycti is still not used.)* pycti (Filigran's
   official client) is Python; from Go the GraphQL API is called directly over net/http
 - **Organization building blocks**
   - Config parsing: `nlink-jp/toml` (ADR-026)

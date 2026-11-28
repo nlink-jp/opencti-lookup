@@ -28,8 +28,9 @@ make vuln    # govulncheck over the build; `make package` runs it first and stop
 make e2e     # live tests against the dev stack (make dev-up and seed first)
 ```
 
-Go 1.25+. Two dependencies, both organization libraries: `github.com/nlink-jp/toml`
-(ADR-026) and `github.com/nlink-jp/pathguard` (ADR-021/022).
+Go 1.25+. Three dependencies, all organization libraries: `github.com/nlink-jp/toml`
+(ADR-026), `github.com/nlink-jp/pathguard` (ADR-021/022) and
+`github.com/nlink-jp/mcp` (organization ADR-030; ADR-0001).
 
 The dev stack: `make dev-up` / `dev-down` / `dev-reset` (deletes data);
 seed with `dev/seed/push.sh`, `python3 -I dev/seed/readonly_user.py`,
@@ -48,7 +49,7 @@ internal/ioc/             Value classification, stored forms, STIX pattern liter
 internal/engine/          Shared core: lookup, search, entity, related, reports, recent, files, status
 internal/save/            Writes a download into the work directory through os.Root
 internal/app/             CLI shell: dispatch, flags, text and JSON rendering
-internal/mcp/             stdio JSON-RPC MCP server, response budget, embedded usage.md
+internal/mcp/             MCP tools on nlink-jp/mcp's server.ToolServer (both eras; ADR-0001), response budget, embedded usage.md
 internal/termsafe/        The one list of characters a terminal obeys
 e2e/                      Live tests (build tag e2e): engine and built binary
 dev/                      Development OpenCTI 6.7.4 stack, fixtures, queries, captures

@@ -147,7 +147,7 @@ CLI のサブコマンドは各ツールに対応させる（名前は Phase 1 �
 
 ## 3. Design Decisions
 
-- **言語は Go、標準ライブラリのみ**。兄弟の lookup 群と揃える。pycti（Filigran 公式）は
+- **言語は Go、標準ライブラリのみ**。兄弟の lookup 群と揃える。 *（注記 2026-11-28: MCP のプロトコル層は、同じ規則で書かれた組織のモジュール nlink-jp/mcp から取るようになった。ADR-0001、組織 ADR-030。pycti は、いまも使わない。）*pycti（Filigran 公式）は
   Python 用で、Go からは GraphQL を net/http で直接呼ぶ
 - **組織の共通部品を使う**
   - 設定ファイルの読み込みは `nlink-jp/toml`（ADR-026）
