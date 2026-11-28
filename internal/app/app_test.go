@@ -300,14 +300,11 @@ func TestFileNotFoundFails(t *testing.T) {
 
 func TestMCPCommand(t *testing.T) {
 	setup(t, &stub{})
+	// The whole subcommand, opened the way a dual-era client opens it.
+	if info := openMCP(t).Server(); info.Name != "opencti-lookup" || info.Version != "t" {
+		t.Fatalf("serverInfo = %+v", info)
+	}
 	var out, errb bytes.Buffer
-	in := strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}` + "\n")
-	if code := run([]string{"mcp"}, "v9", in, &out, &errb); code != exitOK {
-		t.Fatalf("exit %d: %s", code, errb.String())
-	}
-	if !strings.Contains(out.String(), `"version":"v9"`) {
-		t.Fatalf("%q", out.String())
-	}
 	if code := run([]string{"mcp", "extra"}, "v9", strings.NewReader(""), &out, &errb); code != exitError {
 		t.Fatal("mcp with an argument")
 	}

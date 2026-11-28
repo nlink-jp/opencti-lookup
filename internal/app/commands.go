@@ -7,8 +7,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/nlink-jp/opencti-lookup/internal/config"
@@ -328,8 +331,11 @@ func runStatus(args []string, stdout, stderr io.Writer) int {
 	return exitUpstream
 }
 
-// runMCP serves the stdio MCP server until stdin closes. A closing stdin is
-// the shutdown signal. Config warnings go to stderr, which an MCP client
+// notifyContext is signal.NotifyContext; a test stands in for the signal.
+var notifyContext = signal.NotifyContext
+
+// runMCP serves the stdio MCP server until stdin closes, answering every
+// request that arrived, or until SIGINT or SIGTERM. Config warnings go to stderr, which an MCP client
 // keeps apart from the protocol on stdout.
 func runMCP(args []string, version string, stdin io.Reader, stdout, stderr io.Writer) int {
 	var configPath string
@@ -353,7 +359,11 @@ func runMCP(args []string, version string, stdin io.Reader, stdout, stderr io.Wr
 		fmt.Fprintf(stderr, "Warning: %s\n", w)
 	}
 	srv := &mcp.Server{Eng: newEngine(cfg), Version: version, WorkDirs: workDirs(cfg)}
-	if err := srv.Serve(context.Background(), stdin, stdout); err != nil {
+	// SIGINT and SIGTERM cancel the server's ctx: it returns at once and its
+	// cleanup runs (server-migration §2).
+	ctx, stop := notifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := srv.Serve(ctx, stdin, stdout); err != nil {
 		fmt.Fprintf(stderr, "opencti-lookup: mcp: %v\n", err)
 		return exitError
 	}
