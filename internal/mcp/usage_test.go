@@ -198,3 +198,10 @@ func toolSection(doc, name string) string {
 	}
 	return strings.TrimSpace(after)
 }
+
+// The string budget the manual states is the one the code applies.
+func TestManualStatesTheStringBudget(t *testing.T) {
+	if want := "over " + strconv.Itoa(fieldClip) + " characters"; !strings.Contains(UsageDoc(), want) {
+		t.Errorf("usage.md does not state the budget as %q", want)
+	}
+}

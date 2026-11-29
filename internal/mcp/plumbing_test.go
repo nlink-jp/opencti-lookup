@@ -1,12 +1,14 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nlink-jp/mcp/client"
 	"github.com/nlink-jp/mcptool"
@@ -14,6 +16,8 @@ import (
 	pgwd "github.com/nlink-jp/pathguard/workdir"
 
 	"github.com/nlink-jp/opencti-lookup/internal/engine"
+	"github.com/nlink-jp/opencti-lookup/internal/opencti"
+	"github.com/nlink-jp/opencti-lookup/internal/save"
 )
 
 // A required argument left out is mcptool's missing_argument naming the
@@ -160,7 +164,8 @@ func TestResultsAreUnescapedAndBudgeted(t *testing.T) {
 		Notes     []string `json:"notes"`
 	}
 	_ = json.Unmarshal([]byte(text), &got)
-	if len([]rune(got.CreatedBy)) > fieldClip+1 || !strings.Contains(strings.Join(got.Notes, " "), "created_by") {
+	// 1000 characters and the ellipsis: the figure usage.md states.
+	if len([]rune(got.CreatedBy)) != 1000+1 || !strings.Contains(strings.Join(got.Notes, " "), "created_by") {
 		t.Errorf("created_by of 3000 characters was not budgeted: %d, notes %v", len(got.CreatedBy), got.Notes)
 	}
 }
@@ -169,7 +174,9 @@ func TestResultsAreUnescapedAndBudgeted(t *testing.T) {
 // and isError.
 func callText(t *testing.T, cl *client.Client, tool, args string) (string, bool) {
 	t.Helper()
-	res, err := cl.CallTool(t.Context(), tool, json.RawMessage(args), nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	res, err := cl.CallTool(ctx, tool, json.RawMessage(args), nil)
 	if err != nil {
 		t.Fatalf("%s: %v", tool, err)
 	}
@@ -178,4 +185,41 @@ func callText(t *testing.T, cl *client.Client, tool, args string) (string, bool)
 		t.Fatalf("%s: content = %v", tool, res.Content)
 	}
 	return block.Text, res.IsError
+}
+
+// A link already standing at the saved name, pointing into a protected
+// place, is refused before anything is written: pathguard's reason and
+// sentence, with the path judged.
+func TestALinkAtTheSavedNameIsRefused(t *testing.T) {
+	configDir, work := t.TempDir(), t.TempDir()
+	secret := filepath.Join(configDir, "config.toml")
+	if err := os.WriteFile(secret, []byte("token"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	name := save.FileName("84ec431c-fe0f-4b73-b1b1-bdc344fded85", "a.pdf")
+	if err := os.Symlink(secret, filepath.Join(work, name)); err != nil {
+		t.Fatal(err)
+	}
+	args, _ := json.Marshal(map[string]any{"id": "r1", "name": "a.pdf", "work_dir": work})
+	te := toolErr(t, openWith(t, serverWith(&stubEngine{}, configDir), client.Options{}), ToolGetReportFile, string(args))
+	path, _ := te.Details["path"].(string)
+	reason, why := pgwd.NewResolver(pgwd.Options{
+		Protected: []pathguard.Place{pathguard.ServerDir(configDir, "which holds the OpenCTI token")},
+	}).LocalPath(path, path)
+	if te.Code != pgwd.CodeDenied || filepath.Base(path) != name || why == "" || te.Message != why || te.Details["reason"] != reason {
+		t.Errorf("%+v, want %s %q with reason %q and the path judged", te, pgwd.CodeDenied, why, reason)
+	}
+	if b, _ := os.ReadFile(secret); string(b) != "token" {
+		t.Errorf("the protected file was written through the link: %q", b)
+	}
+}
+
+// An error's text arrives as mcptool writes it: one line, code first, and
+// < > & kept.
+func TestErrorTextIsUnescaped(t *testing.T) {
+	s := &Server{Eng: &stubEngine{err: &opencti.Error{Code: opencti.CodeAuthFailed, Message: "no <&> key"}}, Version: "v"}
+	text, isErr := callText(t, openWith(t, s, client.Options{}), ToolGetEntity, `{"id":"x"}`)
+	if !isErr || !strings.HasPrefix(text, `{"code":"`+opencti.CodeAuthFailed+`","message":"no <&> key"`) {
+		t.Errorf("error text = %s", text)
+	}
 }
