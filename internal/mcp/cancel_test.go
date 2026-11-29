@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/nlink-jp/mcp/client"
+
 	"github.com/nlink-jp/opencti-lookup/internal/engine"
 )
 
@@ -39,9 +40,7 @@ func TestACancelledDownloadLeavesNothing(t *testing.T) {
 	work := t.TempDir()
 	eng := &waitingFile{cancelled: make(chan error, 1)}
 	srv := serverWith(eng, t.TempDir())
-	cl := openWith(t, func(ctx context.Context, in io.Reader, w io.Writer) error {
-		return srv.Serve(ctx, in, w)
-	}, client.Options{CancelNotice: true})
+	cl := openWith(t, srv, client.Options{CancelNotice: true})
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	defer cancel()
 	args := json.RawMessage(`{"id":"84ec431c-fe0f","name":"a.pdf","work_dir":"` + work + `"}`)

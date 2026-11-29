@@ -398,10 +398,10 @@ func (e *Engine) LookupIOC(ctx context.Context, inputs []string) (*LookupResult,
 
 func classifyAll(inputs []string) ([]ioc.Value, error) {
 	if len(inputs) == 0 {
-		return nil, invalid("at least one value is required")
+		return nil, invalid("values", "at least one value is required")
 	}
 	if len(inputs) > MaxLookupValues {
-		return nil, invalid("at most %d values per lookup (got %d)", MaxLookupValues, len(inputs))
+		return nil, invalid("values", "at most %d values per lookup (got %d)", MaxLookupValues, len(inputs))
 	}
 	var bad []string
 	seen := map[string]bool{}
@@ -419,7 +419,7 @@ func classifyAll(inputs []string) ([]ioc.Value, error) {
 		values = append(values, v)
 	}
 	if len(bad) > 0 {
-		return nil, invalid("%s", strings.Join(bad, "; "))
+		return nil, invalid("values", "%s", strings.Join(bad, "; "))
 	}
 	return values, nil
 }

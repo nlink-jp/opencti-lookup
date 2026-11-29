@@ -54,14 +54,18 @@ type Engine struct {
 
 // Error is an engine-level failure with a stable code.
 type Error struct {
-	Code    string
+	Code string
+	// Arg names the argument an invalid_argument refusal is about (values,
+	// query, id, limit, cursor, …), so a caller that names arguments — the
+	// MCP tools — need not run the checks again.
+	Arg     string
 	Message string
 }
 
 func (e *Error) Error() string { return e.Message }
 
-func invalid(format string, a ...any) error {
-	return &Error{Code: CodeInvalidArgument, Message: fmt.Sprintf(format, a...)}
+func invalid(arg, format string, a ...any) error {
+	return &Error{Code: CodeInvalidArgument, Arg: arg, Message: fmt.Sprintf(format, a...)}
 }
 
 // Code returns the stable code of err: the engine's, the client's, or "".
@@ -99,7 +103,7 @@ func (e *Engine) limit(n int) (int, error) {
 		return e.Cfg.DefaultLimit, nil
 	}
 	if n < 1 || n > e.Cfg.MaxLimit {
-		return 0, invalid("limit must be 1-%d (got %d)", e.Cfg.MaxLimit, n)
+		return 0, invalid("limit", "limit must be 1-%d (got %d)", e.Cfg.MaxLimit, n)
 	}
 	return n, nil
 }
@@ -146,10 +150,10 @@ func decodeCursor(s, query string) (cursor, error) {
 		err = json.Unmarshal(b, &c)
 	}
 	if err != nil || c.Seen < 0 || c.After == "" || c.Query == "" {
-		return cursor{}, invalid("cursor is not one this tool issued (pass next_cursor from a previous answer unchanged)")
+		return cursor{}, invalid("cursor", "cursor is not one this tool issued (pass next_cursor from a previous answer unchanged)")
 	}
 	if query != "" && c.Query != query {
-		return cursor{}, invalid("cursor continues a different list or different filters; pass it with the same id and filters it came with, or start again without it")
+		return cursor{}, invalid("cursor", "cursor continues a different list or different filters; pass it with the same id and filters it came with, or start again without it")
 	}
 	return c, nil
 }
@@ -261,7 +265,7 @@ func filterEq(key string, values ...string) map[string]any {
 func (e *Engine) exists(ctx context.Context, id string) (Ref, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
-		return Ref{}, invalid("id is required")
+		return Ref{}, invalid("id", "id is required")
 	}
 	var out struct {
 		Obj *struct {

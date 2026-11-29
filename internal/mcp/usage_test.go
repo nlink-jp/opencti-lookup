@@ -9,6 +9,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/nlink-jp/mcptool"
+
+	"github.com/nlink-jp/opencti-lookup/internal/engine"
 )
 
 // The manual is what an agent reads before its first call, so it is pinned to
@@ -128,6 +132,20 @@ func TestManualDocumentsEveryErrorCode(t *testing.T) {
 	codes := declaredConstants(t, "Code", codePackages(t)...)
 	if len(codes) == 0 {
 		t.Fatal("found no Code* constants — the collector is broken")
+	}
+	// The engine's invalid_argument never reaches a tool: toolError answers it
+	// as mcptool's invalid_arguments, and no row may say otherwise. mcptool's
+	// own codes live outside internal/, so they are named here.
+	for name, code := range codes {
+		if code == engine.CodeInvalidArgument {
+			delete(codes, name)
+		}
+	}
+	codes["mcptool.CodeInvalidArguments"] = mcptool.CodeInvalidArguments
+	codes["mcptool.CodeMissingArgument"] = mcptool.CodeMissingArgument
+	codes["mcptool.CodeInternal"] = mcptool.CodeInternal
+	if strings.Contains(UsageDoc(), "`invalid_argument`") {
+		t.Error("usage.md still names invalid_argument, which no tool answers with")
 	}
 	for constName, code := range codes {
 		if !strings.Contains(UsageDoc(), "| `"+code+"` |") {

@@ -1,24 +1,25 @@
 package mcp
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/nlink-jp/mcp/client"
+	"github.com/nlink-jp/mcptool/workdir"
+	"github.com/nlink-jp/pathguard"
+	pgwd "github.com/nlink-jp/pathguard/workdir"
+
 	"github.com/nlink-jp/opencti-lookup/internal/engine"
 	"github.com/nlink-jp/opencti-lookup/internal/save"
-	"github.com/nlink-jp/pathguard"
-	"github.com/nlink-jp/pathguard/workdir"
 )
 
 // serverWith builds a server whose resolver protects configDir, as the app does.
 func serverWith(eng Engine, configDir string) *Server {
-	return &Server{Eng: eng, Version: "v", WorkDirs: workdir.NewResolver(workdir.Options{
+	return &Server{Eng: eng, Version: "v", WorkDirs: workdir.New(pgwd.Options{
 		Protected:    []pathguard.Place{pathguard.ServerDir(configDir, "which holds the OpenCTI token")},
 		RequiredHint: "The attachment is written there and returned as a path.",
 	})}
@@ -26,9 +27,7 @@ func serverWith(eng Engine, configDir string) *Server {
 
 func run(t *testing.T, srv *Server, frames ...string) []map[string]any {
 	t.Helper()
-	out := serveOverClient(t, func(ctx context.Context, in io.Reader, w io.Writer) error {
-		return srv.Serve(ctx, in, w)
-	}, strings.Join(frames, "\n"))
+	out := serveOverClient(t, openWith(t, srv, client.Options{}), strings.Join(frames, "\n"))
 	var replies []map[string]any
 	dec := json.NewDecoder(out)
 	for dec.More() {

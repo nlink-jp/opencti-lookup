@@ -1,28 +1,28 @@
 package mcp
 
 import (
-	"context"
+	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"strings"
 	"unicode/utf8"
 
-	"github.com/nlink-jp/mcp"
-	mcpserver "github.com/nlink-jp/mcp/server"
+	"github.com/nlink-jp/mcptool"
+	"github.com/nlink-jp/mcptool/workdir"
 
 	"github.com/nlink-jp/opencti-lookup/internal/engine"
-	"github.com/nlink-jp/pathguard/workdir"
 )
 
 // serverName is what initialize reports, and what a client lists the server as.
 const serverName = "opencti-lookup"
 
-// Server serves the engine as MCP tools over stdio. The protocol — both eras,
-// framing, versions, cancellation — is nlink-jp/mcp's (organization ADR-030);
-// this type holds the tools.
+// Server holds the tools' dependencies. Build makes the MCP server over it.
+// The protocol — both eras, framing, versions, cancellation — is
+// nlink-jp/mcp's (organization ADR-030, ADR-0001); the tool conventions —
+// argument decoding, structured errors, results, the work directory,
+// serving — are nlink-jp/mcptool's (organization ADR-031, ADR-0002).
 type Server struct {
 	Eng     Engine
 	Version string
@@ -31,105 +31,21 @@ type Server struct {
 	WorkDirs workdir.Resolver
 }
 
-// Serve runs the server until stdin reaches EOF (answering every request that
-// arrived), ctx is cancelled, or a write to stdout fails.
-func (s *Server) Serve(ctx context.Context, stdin io.Reader, stdout io.Writer) error {
-	if stdin == nil {
-		return fmt.Errorf("no input stream: the MCP server reads JSON-RPC from stdin")
-	}
-	ts, err := s.toolServer()
-	if err != nil {
-		return err
-	}
-	return ts.Serve(ctx, stdin, stdout)
-}
-
-// toolServer registers toolDefinitions, in order, on a fresh protocol server;
-// each handler calls callTool. One is built per Serve.
-func (s *Server) toolServer() (*mcpserver.ToolServer, error) {
-	ts, err := mcpserver.New(mcpserver.Info{
-		Server:       mcp.Implementation{Name: serverName, Version: s.Version},
-		Instructions: instructions,
-	}, mcpserver.Options{
-		// One call at a time, as before the module: the engine's cache and the report-file writes assume it.
-		Workers: 1,
-		// Calls sent side by side wait, as they did before the module: the
-		// default of 16 would refuse the 17th as "server busy".
-		QueueDepth: 256,
-		Logger:     slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})),
+// Build returns the MCP server, its tools registered in toolDefinitions'
+// order. Serve it with mcptool/serve's Run. Diagnostics (Warn and above) go
+// to stderr: stdout belongs to the JSON-RPC stream.
+func (s *Server) Build() (*mcptool.Server, error) {
+	ms, err := mcptool.New(mcptool.Info{Name: serverName, Version: s.Version, Instructions: instructions}, mcptool.Options{
+		Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})),
 	})
 	if err != nil {
 		return nil, err
 	}
-	for _, def := range toolDefinitions() {
-		schema, err := json.Marshal(def["inputSchema"])
-		if err != nil {
-			return nil, fmt.Errorf("tool %v: %w", def["name"], err)
-		}
-		name, okName := def["name"].(string)
-		desc, okDesc := def["description"].(string)
-		if !okName || !okDesc {
-			return nil, fmt.Errorf("tool %v: name and description must be strings", def["name"])
-		}
-		if err := ts.AddTool(mcpserver.Tool{Name: name, Description: desc, InputSchema: schema}, s.handle); err != nil {
-			return nil, err
-		}
+	if err := s.register(ms); err != nil {
+		return nil, err
 	}
-	return ts, nil
+	return ms, nil
 }
-
-// handle runs one tools/call: callTool builds the result, and it is copied
-// into the protocol's shape. The protocol layer has already refused an unknown
-// tool and arguments that are not an object.
-func (s *Server) handle(ctx context.Context, req *mcpserver.Request) (*mcpserver.Result, error) {
-	res := s.callTool(ctx, req.Name, req.Arguments, req.Meta)
-	out := &mcpserver.Result{IsError: res["isError"] == true}
-	// toolText, toolRawText and toolError build content as []map[string]any;
-	// anything else is a programming error, not an empty success.
-	blocks, ok := res["content"].([]map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("tool %s: result content is %T", req.Name, res["content"])
-	}
-	for _, b := range blocks {
-		raw, err := json.Marshal(b)
-		if err != nil {
-			return nil, err
-		}
-		out.Content = append(out.Content, raw)
-	}
-	return out, nil
-}
-
-type metaKey struct{}
-
-// requestMeta is the tools/call request's _meta, where a runtime that knows
-// the session's work directory names it (jp.nlink/work_dir, ADR-021 §2).
-func requestMeta(ctx context.Context) map[string]json.RawMessage {
-	m, _ := ctx.Value(metaKey{}).(map[string]json.RawMessage)
-	return m
-}
-
-// callTool runs one tool by name and wraps its result as tools/call content.
-func (s *Server) callTool(ctx context.Context, name string, args json.RawMessage, meta map[string]json.RawMessage) map[string]any {
-	result, err := s.dispatch(context.WithValue(ctx, metaKey{}, meta), name, args)
-	if err != nil {
-		// Tool failures are results, not protocol errors: the model has to see
-		// them and decide what to do, and a JSON-RPC error would be swallowed
-		// by the client instead.
-		return toolError(err)
-	}
-	// get_usage returns the manual itself, which is Markdown rather than a JSON
-	// document. It is told apart here, after dispatch, so that it goes through
-	// the same argument check as every other tool.
-	if doc, ok := result.(rawText); ok {
-		return toolRawText(string(doc))
-	}
-	result, _ = capStrings(result)
-	return toolText(result)
-}
-
-// rawText is a tool result that is already the text to return.
-type rawText string
 
 // maxResultBytes is the ceiling no tool result may cross. Every client this
 // server is used from (gem-agent, lagent, Claude Code) spills a large result
@@ -137,27 +53,46 @@ type rawText string
 // the bound for a result nobody planned for.
 const maxResultBytes = 128 << 10
 
-// toolText wraps a payload as MCP text content. A result over the ceiling is
-// cut where the cut is clean, and says what it lost: a lookup loses its last
-// values, then (for one value) its last items; a search its last rows; an
-// object its longest text, then its last external references. A paged list is
-// refused instead — dropping rows would make its cursor skip them.
-func toolText(v any) map[string]any {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return toolError(fmt.Errorf("encode result: %w", err))
-	}
-	if len(b) > maxResultBytes {
-		trimmed, ok := trimTail(v, len(b)-maxResultBytes)
-		if !ok {
-			return toolError(&argError{code: CodeTooLarge, msg: fmt.Sprintf(
-				"the result is %d bytes, over this server's ceiling of %d; ask for less (a smaller limit, fewer values), or read it whole with the CLI's --json", len(b), maxResultBytes)})
+// capped encodes a payload as the text mcptool sends: one line, HTML
+// characters kept (onLine). What is measured against the ceiling is that text
+// escaped once more, as it travels inside the JSON-RPC response; the text
+// returned is the very bytes measured. A result over the ceiling is cut where
+// the cut is clean, and says what it lost: a lookup loses its last values,
+// then (for one value) its last items; a search its last rows; an object its
+// longest text, then its last external references. A paged list is refused
+// instead — dropping rows would make its cursor skip them.
+func capped(v any) (any, error) {
+	for {
+		b, err := onLine(v)
+		if err != nil {
+			return nil, mcptool.NewError(mcptool.CodeInternal, "the result could not be encoded")
 		}
-		return toolText(trimmed)
+		wire, err := onLine(string(b))
+		if err != nil {
+			return nil, mcptool.NewError(mcptool.CodeInternal, "the result could not be encoded")
+		}
+		if len(wire) <= maxResultBytes {
+			return mcptool.Text(string(b)), nil
+		}
+		trimmed, ok := trimTail(v, len(wire)-maxResultBytes)
+		if !ok {
+			return nil, mcptool.NewError(CodeTooLarge, fmt.Sprintf(
+				"the result is %d bytes, over this server's ceiling of %d; ask for less (a smaller limit, fewer values), or read it whole with the CLI's --json", len(wire), maxResultBytes))
+		}
+		v = trimmed
 	}
-	return map[string]any{
-		"content": []map[string]any{{"type": "text", "text": string(b)}},
+}
+
+// onLine encodes v as mcptool writes a value: one line, HTML characters kept,
+// no trailing newline.
+func onLine(v any) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
 	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
 // trimTail makes a result smaller by one clean step and says so in its notes;
@@ -267,20 +202,4 @@ func upsertDropped(notes []string, prefix, item string) []string {
 		}
 	}
 	return append(notes, prefix+item)
-}
-
-func toolRawText(s string) map[string]any {
-	return map[string]any{"content": []map[string]any{{"type": "text", "text": s}}}
-}
-
-func toolError(err error) map[string]any {
-	b, mErr := json.Marshal(structuredError(err))
-	text := string(b)
-	if mErr != nil {
-		text = `{"code":"internal_error","message":"could not encode the error"}`
-	}
-	return map[string]any{
-		"isError": true,
-		"content": []map[string]any{{"type": "text", "text": text}},
-	}
 }

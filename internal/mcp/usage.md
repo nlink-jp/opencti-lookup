@@ -44,7 +44,7 @@ What the instance holds about indicator values.
 - `values` (required): 1-50 values. Each is classified by its shape:
   IPv4 or IPv6 address or CIDR, domain, URL (with a scheme), email address,
   MD5 (32 hex), SHA-1 (40), SHA-256 (64) or SHA-512 (128). A value that is
-  none of these is refused with `invalid_argument`, and so is the whole call.
+  none of these is refused with `invalid_arguments`, and so is the whole call.
   Duplicates are folded.
 
 The instance is searched twice — through observables (exact value, every form
@@ -116,7 +116,7 @@ The relationships of one object.
   invisible id is `not_found` (OpenCTI itself would answer with no rows).
 - `relationship_types`: only these, e.g. `uses`, `indicates`, `targets`,
   `attributed-to`, `based-on`, `related-to`, `mitigates`, `exploits`,
-  `part-of`, `located-at`. An unknown type is `invalid_argument`.
+  `part-of`, `located-at`. An unknown type is `invalid_arguments`.
 - `target_types`: only relationships whose other end has one of these entity
   types (case-insensitive). Accepted: `Administrative-Area`, `Artifact`,
   `Attack-Pattern`, `Autonomous-System`, `Campaign`, `Channel`, `City`,
@@ -130,13 +130,13 @@ The relationships of one object.
   `Stix-Domain-Object`, `StixFile`, `System`, `Text`, `Threat-Actor`,
   `Threat-Actor-Group`, `Threat-Actor-Individual`, `Tool`, `Url`,
   `User-Account`, `User-Agent`, `Vulnerability`, `Windows-Registry-Key`,
-  `X509-Certificate`. Anything else is `invalid_argument` — OpenCTI would
+  `X509-Certificate`. Anything else is `invalid_arguments` — OpenCTI would
   answer it with no rows.
 - `with_descriptions`: include each relationship's `description` (default
   false; descriptions are about a third of a long list).
 - `limit`, `cursor`: paging. Pass `next_cursor` back unchanged, with the
   same `id` and filters: a cursor continues only the list it came from, and
-  any other use is `invalid_argument`.
+  any other use is `invalid_arguments`.
 
 `of` names the object once. Each row has `relationship`, `direction`
 (`outgoing`: object → other; `incoming`: other → object), `other`, and
@@ -170,7 +170,7 @@ first.
 - `date_field`: `created_at` (default) — when this instance ingested the
   object, i.e. what is new here; `created` — when its source made it;
   `published` — a report's publication date. An indicator has no
-  `published`, and asking for it is `invalid_argument` (OpenCTI would answer
+  `published`, and asking for it is `invalid_arguments` (OpenCTI would answer
   with no rows).
 - `days`: 1-365 (default 7). The window is `since` to `until` (the first
   page's time), and a continuation keeps it: on `created_at` the pages of one
@@ -227,12 +227,15 @@ No arguments. Returns this document.
 
 ## Errors
 
-Every tool error is a JSON object `{code, message}` returned as a tool result
-with `isError: true`.
+Every tool error is a JSON object `{code, message, details}` returned as a
+tool result with `isError: true`; an argument error names the argument in
+`details.argument`, and a work-directory refusal carries pathguard's details
+(`details.reason` for `work_dir_denied`).
 
 | code | meaning | what to do |
 |---|---|---|
-| `invalid_argument` | An argument was refused before anything was sent: an unrecognised value, a type or relationship OpenCTI does not know, a limit out of range, an undeclared argument, a cursor not issued by this tool. | Fix the argument the message names. |
+| `invalid_arguments` | An argument was refused before anything was sent: an unrecognised value, a type or relationship OpenCTI does not know, a limit out of range, an undeclared argument (names match exactly, case included), one of the wrong JSON type, a cursor not issued by this tool. `details.argument` names it. | Fix that argument; the message names the problem. |
+| `missing_argument` | A required argument (`values`, `query`, `id`, `name`) was left out; `details.argument` names it. | Give it. |
 | `not_found` | No object with that id within what this key can see. | Check the id; it may be invisible to this key. |
 | `not_configured` | The URL or the token is not set. | The operator sets `[opencti] url` and `token` (or the environment variables) — not fixable from a tool call. |
 | `auth_failed` | The instance refused the token. | The operator checks the token; `server_status` shows which config file was read. |
@@ -247,4 +250,4 @@ with `isError: true`.
 | `work_dir_not_found` | `work_dir` does not exist or is not a directory. | Create it, or pass one that exists. |
 | `work_dir_not_writable` | `work_dir` cannot take a new file. | Pass a directory you can write. |
 | `work_dir_denied` | `work_dir` is a system location, a credential or agent-control directory, or this server's configuration directory; `details.reason` says which. | Pass your session or working directory instead. |
-| `internal_error` | An error nothing classified. | Report it; the message says what failed. |
+| `internal_error` | An error nothing classified, or a result that could not be encoded. | Report it; the message says what failed. |

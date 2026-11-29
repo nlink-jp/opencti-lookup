@@ -89,13 +89,13 @@ func (e *Engine) ListRecent(ctx context.Context, q RecentQuery) (*RecentResult, 
 	}
 	axes, ok := RecentTypes[q.Type]
 	if !ok {
-		return nil, invalid("type must be one of %s (got %q)", strings.Join(RecentTypeNames(), ", "), q.Type)
+		return nil, invalid("type", "type must be one of %s (got %q)", strings.Join(RecentTypeNames(), ", "), q.Type)
 	}
 	if !contains(axes, q.Axis) {
-		return nil, invalid("a %s has no %q date; use one of %s (OpenCTI would answer an absent date with no rows, not an error)", q.Type, q.Axis, strings.Join(axes, ", "))
+		return nil, invalid("date_field", "a %s has no %q date; use one of %s (OpenCTI would answer an absent date with no rows, not an error)", q.Type, q.Axis, strings.Join(axes, ", "))
 	}
 	if q.Days < 1 || q.Days > MaxRecentDays {
-		return nil, invalid("days must be 1-%d (got %d)", MaxRecentDays, q.Days)
+		return nil, invalid("days", "days must be 1-%d (got %d)", MaxRecentDays, q.Days)
 	}
 	n, err := e.limit(q.Limit)
 	if err != nil {
@@ -114,7 +114,7 @@ func (e *Engine) ListRecent(ctx context.Context, q RecentQuery) (*RecentResult, 
 	if cur.Until != "" {
 		t, err := time.Parse(recentTimeLayout, cur.Until)
 		if err != nil || t.After(now().UTC().Add(5*time.Minute)) {
-			return nil, invalid("cursor is not one this tool issued (pass next_cursor from a previous answer unchanged)")
+			return nil, invalid("cursor", "cursor is not one this tool issued (pass next_cursor from a previous answer unchanged)")
 		}
 		until = t
 	}

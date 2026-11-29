@@ -1,19 +1,18 @@
 package mcp
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
-	"reflect"
-	"strings"
+
+	"github.com/nlink-jp/mcptool"
+	"github.com/nlink-jp/mcptool/workdir"
 
 	"github.com/nlink-jp/opencti-lookup/internal/engine"
 	"github.com/nlink-jp/opencti-lookup/internal/save"
-	"github.com/nlink-jp/pathguard/workdir"
 )
 
 // Tool names. Adding a tool is a compatible change; renaming one is breaking.
@@ -29,16 +28,16 @@ const (
 	ToolGetUsage      = "get_usage"
 )
 
-// Error codes this layer emits. The engine's and the client's codes join this
-// vocabulary, so an agent sees one set end to end. Every Code* constant in
+// Error codes this layer emits, beside mcptool's own invalid_arguments,
+// missing_argument and internal_error (ADR-0002). The engine's and the
+// client's codes join this vocabulary, so an agent sees one set end to end;
+// the engine's invalid_argument is answered as mcptool's invalid_arguments. Every Code* constant in
 // any package under internal/ must be documented in usage.md; a meta-test
 // pins that.
 const (
 	// CodeTooLarge: a result crossed the server's byte ceiling and could not
 	// be cut cleanly at its tail.
 	CodeTooLarge = "response_too_large"
-	// CodeInternal is the fallback for an error nothing classified.
-	CodeInternal = "internal_error"
 )
 
 const instructions = `opencti-lookup searches an OpenCTI instance read-only with the operator's key: indicators, ` +
@@ -196,155 +195,157 @@ func toolDefinitions() []map[string]any {
 	}
 }
 
-func (s *Server) dispatch(ctx context.Context, name string, args json.RawMessage) (any, error) {
-	switch name {
-	case ToolLookupIOC:
-		var a struct {
-			Values []string `json:"values"`
-		}
-		if err := decodeArgs(args, &a); err != nil {
-			return nil, err
-		}
-		return s.Eng.LookupIOC(ctx, a.Values)
-	case ToolSearchThreats:
-		var a struct {
-			Query string   `json:"query"`
-			Types []string `json:"types"`
-			Limit int      `json:"limit"`
-		}
-		if err := decodeArgs(args, &a); err != nil {
-			return nil, err
-		}
-		return s.Eng.SearchThreats(ctx, a.Query, a.Types, a.Limit)
-	case ToolGetEntity:
-		var a struct {
-			ID string `json:"id"`
-		}
-		if err := decodeArgs(args, &a); err != nil {
-			return nil, err
-		}
-		return s.Eng.GetEntity(ctx, a.ID)
-	case ToolGetRelated:
-		var a struct {
-			ID                string   `json:"id"`
-			RelationshipTypes []string `json:"relationship_types"`
-			TargetTypes       []string `json:"target_types"`
-			WithDescriptions  bool     `json:"with_descriptions"`
-			Limit             int      `json:"limit"`
-			Cursor            string   `json:"cursor"`
-		}
-		if err := decodeArgs(args, &a); err != nil {
-			return nil, err
-		}
-		return s.Eng.GetRelated(ctx, engine.RelatedQuery{ID: a.ID, RelationshipTypes: a.RelationshipTypes,
-			TargetTypes: a.TargetTypes, WithDescriptions: a.WithDescriptions, Limit: a.Limit, Cursor: a.Cursor})
-	case ToolGetReports:
-		var a struct {
-			ID     string `json:"id"`
-			Limit  int    `json:"limit"`
-			Cursor string `json:"cursor"`
-		}
-		if err := decodeArgs(args, &a); err != nil {
-			return nil, err
-		}
-		return s.Eng.GetReports(ctx, a.ID, a.Limit, a.Cursor)
-	case ToolServerStatus:
-		if err := decodeArgs(args, &struct{}{}); err != nil {
-			return nil, err
-		}
-		return s.Eng.ServerStatus(ctx), nil
-	case ToolListRecent:
-		var a struct {
-			Type      string `json:"type"`
-			DateField string `json:"date_field"`
-			Days      int    `json:"days"`
-			Limit     int    `json:"limit"`
-			Cursor    string `json:"cursor"`
-		}
-		if err := decodeArgs(args, &a); err != nil {
-			return nil, err
-		}
-		return s.Eng.ListRecent(ctx, engine.RecentQuery{Type: a.Type, Axis: a.DateField, Days: a.Days, Limit: a.Limit, Cursor: a.Cursor})
-	case ToolGetReportFile:
-		var a struct {
-			ID      string `json:"id"`
-			Name    string `json:"name"`
-			WorkDir string `json:"work_dir"`
-		}
-		if err := decodeArgs(args, &a); err != nil {
-			return nil, err
-		}
-		return s.GetReportFile(ctx, a.ID, a.Name, a.WorkDir)
-	case ToolGetUsage:
-		if err := decodeArgs(args, &struct{}{}); err != nil {
-			return nil, err
-		}
-		return rawText(UsageDoc()), nil
-	default:
-		// Not reached: the protocol layer refuses a tool it did not register
-		// (-32602), so an unknown tool never reaches the model as a result.
-		return nil, fmt.Errorf("unknown tool: %s", name)
+// register adds every tool of toolDefinitions to ms, in order, each with its
+// arguments decoded by mcptool before the handler runs (ADR-0002).
+func (s *Server) register(ms *mcptool.Server) error {
+	handlers := map[string]func(t mcptool.Tool) error{
+		ToolLookupIOC:     func(t mcptool.Tool) error { return mcptool.Add(ms, t, s.lookupIOC) },
+		ToolSearchThreats: func(t mcptool.Tool) error { return mcptool.Add(ms, t, s.searchThreats) },
+		ToolGetEntity:     func(t mcptool.Tool) error { return mcptool.Add(ms, t, s.getEntity) },
+		ToolGetRelated:    func(t mcptool.Tool) error { return mcptool.Add(ms, t, s.getRelated) },
+		ToolGetReports:    func(t mcptool.Tool) error { return mcptool.Add(ms, t, s.getReports) },
+		ToolServerStatus: func(t mcptool.Tool) error {
+			return mcptool.AddNoArgs(ms, t, func(ctx context.Context) (any, error) { return answer(s.Eng.ServerStatus(ctx), error(nil)) })
+		},
+		ToolListRecent:    func(t mcptool.Tool) error { return mcptool.Add(ms, t, s.listRecent) },
+		ToolGetReportFile: func(t mcptool.Tool) error { return mcptool.Add(ms, t, s.getReportFile) },
+		// get_usage returns the manual itself, which is Markdown rather than a
+		// JSON document.
+		ToolGetUsage: func(t mcptool.Tool) error {
+			return mcptool.AddNoArgs(ms, t, func(context.Context) (any, error) { return mcptool.Text(UsageDoc()), nil })
+		},
 	}
-}
-
-// decodeArgs decodes a tool's arguments strictly: an argument the tool does
-// not declare is refused by name. Every tool decodes through here, including
-// those that take none. An ignored argument is a silent defect — a misspelt
-// target_types would return every relationship as if it were the filtered
-// answer — and a schema-checking client does not save us, because not every
-// client checks.
-func decodeArgs(raw json.RawMessage, into any) error {
-	if len(bytes.TrimSpace(raw)) == 0 || string(bytes.TrimSpace(raw)) == "null" {
-		raw = []byte("{}")
-	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(into); err != nil {
-		return &argError{code: engine.CodeInvalidArgument, msg: "arguments: " + err.Error()}
-	}
-	// encoding/json matches names case-insensitively, so a name in another
-	// case would reach the declared argument. The schema names each one
-	// exactly; refuse any other spelling by name, as an undeclared one is.
-	var names map[string]json.RawMessage
-	if json.Unmarshal(raw, &names) == nil {
-		declared := argNames(into)
-		for n := range names {
-			if !declared(n) {
-				return &argError{code: engine.CodeInvalidArgument, msg: fmt.Sprintf("arguments: json: unknown field %q", n)}
-			}
+	for _, def := range toolDefinitions() {
+		name, _ := def["name"].(string)
+		desc, _ := def["description"].(string)
+		schema, err := json.Marshal(def["inputSchema"])
+		if err != nil {
+			return fmt.Errorf("tool %s: %w", name, err)
+		}
+		add, ok := handlers[name]
+		if !ok {
+			return fmt.Errorf("tool %s has no handler", name)
+		}
+		if err := add(mcptool.Tool{Name: name, Description: desc, InputSchema: schema}); err != nil {
+			return fmt.Errorf("tool %s: %w", name, err)
 		}
 	}
 	return nil
 }
 
-// argError is a structured tool-layer error: a stable code an agent can branch
-// on plus a human-readable message.
-type argError struct {
-	code string
-	msg  string
+// answer turns an engine answer into a tool result: an error given its code,
+// a value passed through the string budget and the byte ceiling.
+func answer[T any](v T, err error) (any, error) {
+	if err != nil {
+		return nil, toolError(err)
+	}
+	out, _ := capStrings(v)
+	return capped(out)
 }
 
-func (e *argError) Error() string { return e.msg }
-
-// structuredError maps an error onto the {code, message[, details]} an agent
-// sees. pathguard's work-directory refusals keep their own codes and details.
-func structuredError(err error) map[string]any {
-	var ae *argError
-	if errors.As(err, &ae) {
-		return map[string]any{"code": ae.code, "message": ae.msg}
+// toolError gives an error its code. An invalid_argument the engine found
+// names its argument (engine.Error.Arg) and becomes mcptool's
+// invalid_arguments; a work-directory refusal (mcptool/workdir) is already
+// an mcptool.Error; the engine's and the client's other codes stay; anything
+// else is internal_error.
+func toolError(err error) error {
+	var me *mcptool.Error
+	if errors.As(err, &me) {
+		return me
 	}
-	var we *workdir.Error
-	if errors.As(err, &we) {
-		out := map[string]any{"code": we.Code, "message": we.Message}
-		if len(we.Details) > 0 {
-			out["details"] = we.Details
+	var ee *engine.Error
+	if errors.As(err, &ee) && ee.Code == engine.CodeInvalidArgument {
+		e := mcptool.NewError(mcptool.CodeInvalidArguments, err.Error())
+		if ee.Arg != "" {
+			e = e.With("argument", ee.Arg)
 		}
-		return out
+		return e
 	}
 	if code := engine.Code(err); code != "" {
-		return map[string]any{"code": code, "message": err.Error()}
+		return mcptool.NewError(code, err.Error())
 	}
-	return map[string]any{"code": CodeInternal, "message": err.Error()}
+	return mcptool.NewError(mcptool.CodeInternal, err.Error())
+}
+
+// lookupIOCArgs are lookup_ioc's arguments; their names are its schema's.
+type lookupIOCArgs struct {
+	Values []string `json:"values"`
+}
+
+func (s *Server) lookupIOC(ctx context.Context, a lookupIOCArgs) (any, error) {
+	return answer(s.Eng.LookupIOC(ctx, a.Values))
+}
+
+// searchThreatsArgs are search_threats' arguments.
+type searchThreatsArgs struct {
+	Query string   `json:"query"`
+	Types []string `json:"types"`
+	Limit int      `json:"limit"`
+}
+
+func (s *Server) searchThreats(ctx context.Context, a searchThreatsArgs) (any, error) {
+	return answer(s.Eng.SearchThreats(ctx, a.Query, a.Types, a.Limit))
+}
+
+// getEntityArgs are get_entity's arguments.
+type getEntityArgs struct {
+	ID string `json:"id"`
+}
+
+func (s *Server) getEntity(ctx context.Context, a getEntityArgs) (any, error) {
+	return answer(s.Eng.GetEntity(ctx, a.ID))
+}
+
+// getRelatedArgs are get_related's arguments.
+type getRelatedArgs struct {
+	ID                string   `json:"id"`
+	RelationshipTypes []string `json:"relationship_types"`
+	TargetTypes       []string `json:"target_types"`
+	WithDescriptions  bool     `json:"with_descriptions"`
+	Limit             int      `json:"limit"`
+	Cursor            string   `json:"cursor"`
+}
+
+func (s *Server) getRelated(ctx context.Context, a getRelatedArgs) (any, error) {
+	return answer(s.Eng.GetRelated(ctx, engine.RelatedQuery{ID: a.ID, RelationshipTypes: a.RelationshipTypes,
+		TargetTypes: a.TargetTypes, WithDescriptions: a.WithDescriptions, Limit: a.Limit, Cursor: a.Cursor}))
+}
+
+// getReportsArgs are get_reports' arguments.
+type getReportsArgs struct {
+	ID     string `json:"id"`
+	Limit  int    `json:"limit"`
+	Cursor string `json:"cursor"`
+}
+
+func (s *Server) getReports(ctx context.Context, a getReportsArgs) (any, error) {
+	return answer(s.Eng.GetReports(ctx, a.ID, a.Limit, a.Cursor))
+}
+
+// listRecentArgs are list_recent's arguments.
+type listRecentArgs struct {
+	Type      string `json:"type"`
+	DateField string `json:"date_field"`
+	Days      int    `json:"days"`
+	Limit     int    `json:"limit"`
+	Cursor    string `json:"cursor"`
+}
+
+func (s *Server) listRecent(ctx context.Context, a listRecentArgs) (any, error) {
+	return answer(s.Eng.ListRecent(ctx, engine.RecentQuery{Type: a.Type, Axis: a.DateField, Days: a.Days, Limit: a.Limit, Cursor: a.Cursor}))
+}
+
+// reportFileArgs are get_report_file's arguments. work_dir arrives empty
+// when the runtime names the directory in _meta; GetReportFile resolves it
+// with workdir.Resolve either way (migration policy §2.4).
+type reportFileArgs struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	WorkDir string `json:"work_dir"`
+}
+
+func (s *Server) getReportFile(ctx context.Context, a reportFileArgs) (any, error) {
+	return answer(s.GetReportFile(ctx, a.ID, a.Name, a.WorkDir))
 }
 
 func enum(desc string, values []string) map[string]any {
@@ -362,7 +363,7 @@ type ReportFileResult struct {
 // the final path, and streams the attachment into it. The CLI's file command
 // calls it too, so both faces judge and write the same way.
 func (s *Server) GetReportFile(ctx context.Context, id, name, workDirArg string) (*ReportFileResult, error) {
-	dir, err := s.WorkDirs.Resolve(workDirArg, requestMeta(ctx))
+	dir, err := s.WorkDirs.Resolve(ctx, workDirArg)
 	if err != nil {
 		return nil, err
 	}
@@ -375,7 +376,7 @@ func (s *Server) GetReportFile(ctx context.Context, id, name, workDirArg string)
 	file := save.FileName(h.Of.ID, h.File.Name)
 	target := filepath.Join(dir, file)
 	if reason, why := s.WorkDirs.LocalPath(target, target); why != "" {
-		return nil, &workdir.Error{Code: workdir.CodeDenied, Message: why, Details: map[string]any{"path": target, "reason": reason}}
+		return nil, mcptool.NewError(workdir.CodeDenied, why).WithDetails(map[string]any{"path": target, "reason": reason})
 	}
 	var info *engine.FileInfo
 	saved, err := save.Save(dir, file, func(w io.Writer) error {
@@ -387,64 +388,4 @@ func (s *Server) GetReportFile(ctx context.Context, id, name, workDirArg string)
 		return nil, err
 	}
 	return &ReportFileResult{Saved: saved, FileInfo: *info}, nil
-}
-
-// argNames reports whether a name is an argument the decode target declares,
-// spelt as declared. A field with an explicit json name accepts that name
-// exactly; a field without one is matched as encoding/json matches it (any
-// case), since no spelling is declared for it; an embedded struct's fields
-// count as the target's own; "-" fields are not arguments. A target that is
-// not a struct (a map, say) declares no names, so every name passes here and
-// is left to the decoder.
-func argNames(into any) func(string) bool {
-	t := reflect.TypeOf(into)
-	for t != nil && t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
-	if t == nil || t.Kind() != reflect.Struct {
-		return func(string) bool { return true }
-	}
-	exact := map[string]bool{}
-	var loose []string
-	var walk func(reflect.Type)
-	walk = func(t reflect.Type) {
-		for i := 0; i < t.NumField(); i++ {
-			f := t.Field(i)
-			tag := f.Tag.Get("json")
-			if tag == "-" {
-				continue
-			}
-			name, _, _ := strings.Cut(tag, ",")
-			if f.Anonymous && name == "" {
-				ft := f.Type
-				for ft.Kind() == reflect.Pointer {
-					ft = ft.Elem()
-				}
-				if ft.Kind() == reflect.Struct {
-					walk(ft)
-					continue
-				}
-			}
-			if !f.IsExported() {
-				continue
-			}
-			if name == "" {
-				loose = append(loose, f.Name)
-			} else {
-				exact[name] = true
-			}
-		}
-	}
-	walk(t)
-	return func(n string) bool {
-		if exact[n] {
-			return true
-		}
-		for _, l := range loose {
-			if strings.EqualFold(l, n) {
-				return true
-			}
-		}
-		return false
-	}
 }

@@ -6,6 +6,34 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The MCP tools run on the organization's tool-conventions module,
+  nlink-jp/mcptool** (ADR-0002, organization ADR-031): arguments are decoded
+  before a tool runs, `get_report_file`'s work directory is resolved by
+  `mcptool/workdir` (pathguard's judgement and `_meta`, as before), and the
+  server is run by mcptool's `serve.Run`. What a client sees:
+  - **Argument errors have mcptool's two codes**: a required argument left
+    out (or `null`) is `missing_argument`; one the engine refuses (a value
+    that is no indicator, an unknown type or relationship, a limit or day
+    count out of range, a cursor this tool did not issue, ...), an unknown
+    argument or a wrong type is `invalid_arguments` — in place of
+    `invalid_argument`. `details.argument` names the argument; the messages
+    are today's, except that a missing one is worded `missing required
+    argument "…"` and an unknown or wrong-typed one `unknown argument "…"` /
+    `argument "…" must be …`. The other codes, the work-directory refusals
+    and their details stay. The CLI's codes and exit codes are unchanged.
+  - Results are JSON on one line (no indentation), and `<`, `>` and `&` arrive
+    unescaped: in result values (names, descriptions, patterns, references,
+    file names and the other text whoever fed the instance wrote) and in
+    error messages (the instance's error text, and those that quote the
+    caller's value, type, id or argument name). The values are the same.
+  - The 128 KB ceiling measures the text as it is now sent (one line, HTML
+    characters kept, escaped once more inside the response) instead of the
+    indented text, so the point where a result is cut moves.
+  - With several problems in one call, the first one reported may change
+    (unknown → missing → type).
+
 ## [0.2.0] - 2026-11-28
 
 ### Added

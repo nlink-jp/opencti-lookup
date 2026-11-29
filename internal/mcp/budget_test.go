@@ -1,8 +1,11 @@
 package mcp
 
 import (
+	"errors"
 	"strings"
 	"testing"
+
+	"github.com/nlink-jp/mcptool"
 )
 
 // The backstop shortens any ungoverned string and names it, and never touches
@@ -44,12 +47,9 @@ func TestToolTextWithholdsAnOversizedResult(t *testing.T) {
 		rows = append(rows, strings.Repeat("y", 900))
 	}
 	big["rows"] = rows
-	res := toolText(big)
-	if res["isError"] != true {
-		t.Fatal("a result over the ceiling was returned")
-	}
-	content := res["content"].([]map[string]any)
-	if text, _ := content[0]["text"].(string); !strings.Contains(text, CodeTooLarge) {
-		t.Errorf("the refusal does not carry %s: %s", CodeTooLarge, text)
+	res, err := capped(big)
+	var me *mcptool.Error
+	if res != nil || !errors.As(err, &me) || me.Code != CodeTooLarge {
+		t.Fatalf("a result over the ceiling: %v, %v; want %s", res, err, CodeTooLarge)
 	}
 }

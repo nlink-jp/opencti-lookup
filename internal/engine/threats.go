@@ -79,10 +79,10 @@ var mitreID = regexp.MustCompile(`(?i)^(T\d{4}(\.\d{3})?|TA\d{4}|[GSMC]\d{4})$`)
 func (e *Engine) SearchThreats(ctx context.Context, query string, types []string, limit int) (*SearchResult, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
-		return nil, invalid("query is required")
+		return nil, invalid("query", "query is required")
 	}
 	if len([]rune(query)) > 200 {
-		return nil, invalid("query is longer than 200 characters")
+		return nil, invalid("query", "query is longer than 200 characters")
 	}
 	n, err := e.limit(limit)
 	if err != nil {
@@ -95,7 +95,7 @@ func (e *Engine) SearchThreats(ctx context.Context, query string, types []string
 	for _, t := range types {
 		mapped, ok := SearchTypes[t]
 		if !ok {
-			return nil, invalid("unknown type %q (one of %s)", t, strings.Join(SearchTypeNames(), ", "))
+			return nil, invalid("types", "unknown type %q (one of %s)", t, strings.Join(SearchTypeNames(), ", "))
 		}
 		octTypes = append(octTypes, mapped...)
 	}
@@ -307,7 +307,7 @@ type wireEntity struct {
 func (e *Engine) GetEntity(ctx context.Context, id string) (*Entity, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
-		return nil, invalid("id is required")
+		return nil, invalid("id", "id is required")
 	}
 	var out struct {
 		Obj *wireEntity `json:"stixCoreObject"`

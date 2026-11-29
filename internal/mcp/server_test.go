@@ -8,6 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nlink-jp/mcp/client"
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/opencti-lookup/internal/config"
 	"github.com/nlink-jp/opencti-lookup/internal/engine"
 	"github.com/nlink-jp/opencti-lookup/internal/opencti"
@@ -84,9 +87,7 @@ func mimeOf(*stubEngine) string { return "text/plain" }
 func exchange(t *testing.T, eng Engine, frames ...string) []map[string]any {
 	t.Helper()
 	srv := &Server{Eng: eng, Version: "v-test"}
-	out := serveOverClient(t, func(ctx context.Context, in io.Reader, w io.Writer) error {
-		return srv.Serve(ctx, in, w)
-	}, strings.Join(frames, "\n"))
+	out := serveOverClient(t, openWith(t, srv, client.Options{}), strings.Join(frames, "\n"))
 	var replies []map[string]any
 	dec := json.NewDecoder(out)
 	for dec.More() {
@@ -185,12 +186,19 @@ func TestUndeclaredArgumentsAreRefused(t *testing.T) {
 		callFrame(2, ToolServerStatus, `{"verbose":true}`),
 		callFrame(3, ToolLookupIOC, `{"values":"192.0.2.10"}`),
 	)
-	codes := []string{engine.CodeInvalidArgument, engine.CodeInvalidArgument, engine.CodeInvalidArgument}
+	want := []struct{ arg, msg string }{
+		{"targettypes", `unknown argument "targettypes"`},
+		{"verbose", `unknown argument "verbose"`},
+		{"values", `argument "values" must be an array`},
+	}
 	for i, reply := range r {
 		text, isErr := toolResult(t, reply)
-		var e map[string]string
+		var e struct {
+			Code, Message string
+			Details       map[string]any
+		}
 		_ = json.Unmarshal([]byte(text), &e)
-		if !isErr || e["code"] != codes[i] {
+		if !isErr || e.Code != mcptool.CodeInvalidArguments || e.Details["argument"] != want[i].arg || e.Message != want[i].msg {
 			t.Errorf("call %d: %s", i+1, text)
 		}
 	}
@@ -199,23 +207,32 @@ func TestUndeclaredArgumentsAreRefused(t *testing.T) {
 	}
 }
 
+// Every failure keeps its code and message whole: the engine's argument
+// refusals become invalid_arguments naming the argument, the engine's and the
+// client's other codes stay, and anything else is internal_error.
 func TestEngineErrorsKeepTheirCodes(t *testing.T) {
-	for _, err := range []error{
-		&opencti.Error{Code: opencti.CodeForbidden, Message: "no"},
-		&engine.Error{Code: engine.CodeNotFound, Message: "gone"},
-		&config.NotConfiguredError{Missing: []string{"url"}},
-		fmt.Errorf("plain"),
+	for _, c := range []struct {
+		err       error
+		code, arg string
+	}{
+		{&engine.Error{Code: engine.CodeInvalidArgument, Arg: "limit", Message: "limit must be 1-50 (got 99)"}, mcptool.CodeInvalidArguments, "limit"},
+		{&engine.Error{Code: engine.CodeNotFound, Message: "gone"}, engine.CodeNotFound, ""},
+		{&config.NotConfiguredError{Missing: []string{"url"}}, engine.CodeNotConfigured, ""},
+		{&opencti.Error{Code: opencti.CodeAuthFailed, Message: "no <&> key"}, opencti.CodeAuthFailed, ""},
+		{&opencti.Error{Code: opencti.CodeForbidden, Message: "no"}, opencti.CodeForbidden, ""},
+		{&opencti.Error{Code: opencti.CodeQueryRejected, Message: "rejected"}, opencti.CodeQueryRejected, ""},
+		{&opencti.Error{Code: opencti.CodeUpstreamError, Message: "HTTP 502"}, opencti.CodeUpstreamError, ""},
+		{&opencti.Error{Code: opencti.CodeUnreachable, Message: "refused"}, opencti.CodeUnreachable, ""},
+		{&opencti.Error{Code: opencti.CodeFileTooLarge, Message: "too large"}, opencti.CodeFileTooLarge, ""},
+		{fmt.Errorf("plain"), mcptool.CodeInternal, ""},
 	} {
-		r := exchange(t, &stubEngine{err: err}, callFrame(1, ToolGetEntity, `{"id":"x"}`))
-		text, isErr := toolResult(t, r[0])
-		var e map[string]string
-		_ = json.Unmarshal([]byte(text), &e)
-		want := engine.Code(err)
-		if want == "" {
-			want = CodeInternal
+		te := toolErr(t, openWith(t, &Server{Eng: &stubEngine{err: c.err}, Version: "v-test"}, client.Options{}), ToolGetEntity, `{"id":"x"}`)
+		var arg any
+		if c.arg != "" {
+			arg = c.arg
 		}
-		if !isErr || e["code"] != want {
-			t.Errorf("%T: %s", err, text)
+		if te.Code != c.code || te.Details["argument"] != arg || te.Message != c.err.Error() {
+			t.Errorf("%T %v: %+v, want %s naming %v", c.err, c.err, te, c.code, arg)
 		}
 	}
 }

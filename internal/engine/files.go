@@ -74,7 +74,7 @@ type FileHandle struct {
 // form the caller passed.
 func (e *Engine) FindFile(ctx context.Context, id, name string) (*FileHandle, error) {
 	if strings.TrimSpace(name) == "" {
-		return nil, invalid("name is required (the file name as get_entity lists it)")
+		return nil, invalid("name", "name is required (the file name as get_entity lists it)")
 	}
 	of, err := e.exists(ctx, id)
 	if err != nil {

@@ -94,14 +94,14 @@ func (e *Engine) GetRelated(ctx context.Context, q RelatedQuery) (*RelatedResult
 	}
 	for _, r := range q.RelationshipTypes {
 		if !relationshipName.MatchString(r) {
-			return nil, invalid("relationship type %q is not a relationship name (lower-case words joined by hyphens, e.g. uses, indicates, targets)", r)
+			return nil, invalid("relationship_types", "relationship type %q is not a relationship name (lower-case words joined by hyphens, e.g. uses, indicates, targets)", r)
 		}
 	}
 	var targets []string
 	for _, t := range q.TargetTypes {
 		canon, ok := targetTypeSet[strings.ToLower(t)]
 		if !ok {
-			return nil, invalid("unknown target type %q (OpenCTI answers an unknown type with no rows rather than an error; the accepted types are listed in the README and by get_usage)", t)
+			return nil, invalid("target_types", "unknown target type %q (OpenCTI answers an unknown type with no rows rather than an error; the accepted types are listed in the README and by get_usage)", t)
 		}
 		targets = append(targets, canon)
 	}
@@ -148,7 +148,7 @@ func (e *Engine) GetRelated(ctx context.Context, q RelatedQuery) (*RelatedResult
 		// is the caller's argument, not a version mismatch.
 		var oe *opencti.Error
 		if len(q.RelationshipTypes) > 0 && errors.As(err, &oe) && oe.UpstreamCode == "UNSUPPORTED_ERROR" {
-			return nil, invalid("OpenCTI does not know relationship type(s) %s as core relationships (%s)", strings.Join(q.RelationshipTypes, ", "), oe.Message)
+			return nil, invalid("relationship_types", "OpenCTI does not know relationship type(s) %s as core relationships (%s)", strings.Join(q.RelationshipTypes, ", "), oe.Message)
 		}
 		return nil, err
 	}

@@ -7,19 +7,20 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
-	"os/signal"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
+
+	"github.com/nlink-jp/mcptool"
+	"github.com/nlink-jp/mcptool/serve"
+	"github.com/nlink-jp/mcptool/workdir"
+	"github.com/nlink-jp/pathguard"
+	pgwd "github.com/nlink-jp/pathguard/workdir"
 
 	"github.com/nlink-jp/opencti-lookup/internal/config"
 	"github.com/nlink-jp/opencti-lookup/internal/engine"
 	"github.com/nlink-jp/opencti-lookup/internal/mcp"
 	"github.com/nlink-jp/opencti-lookup/internal/opencti"
-	"github.com/nlink-jp/pathguard"
-	"github.com/nlink-jp/pathguard/workdir"
 )
 
 // common holds the flags every query command takes.
@@ -331,9 +332,6 @@ func runStatus(args []string, stdout, stderr io.Writer) int {
 	return exitUpstream
 }
 
-// notifyContext is signal.NotifyContext; a test stands in for the signal.
-var notifyContext = signal.NotifyContext
-
 // runMCP serves the stdio MCP server until stdin closes, answering every
 // request that arrived, or until SIGINT or SIGTERM. Config warnings go to stderr, which an MCP client
 // keeps apart from the protocol on stdout.
@@ -359,11 +357,14 @@ func runMCP(args []string, version string, stdin io.Reader, stdout, stderr io.Wr
 		fmt.Fprintf(stderr, "Warning: %s\n", w)
 	}
 	srv := &mcp.Server{Eng: newEngine(cfg), Version: version, WorkDirs: workDirs(cfg)}
-	// SIGINT and SIGTERM cancel the server's ctx: it returns at once and its
-	// cleanup runs (server-migration §2).
-	ctx, stop := notifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	if err := srv.Serve(ctx, stdin, stdout); err != nil {
+	ms, err := srv.Build()
+	if err != nil {
+		fmt.Fprintf(stderr, "opencti-lookup: mcp: %v\n", err)
+		return exitError
+	}
+	// serve.Run cancels the server's ctx on SIGINT and SIGTERM (a test stands
+	// in for the signal through serve.NotifyContext): it returns at once.
+	if err := serve.Run(context.Background(), ms, serve.Options{Stdin: stdin, Stdout: stdout}); err != nil {
 		fmt.Fprintf(stderr, "opencti-lookup: mcp: %v\n", err)
 		return exitError
 	}
@@ -389,7 +390,7 @@ func workDirs(cfg *config.Config) workdir.Resolver {
 		add(p)
 	}
 	add(cfg.Path)
-	return workdir.NewResolver(workdir.Options{
+	return workdir.New(pgwd.Options{
 		Protected:    places,
 		RequiredHint: "The attachment is written there and returned as a path, and a path you cannot open is worth nothing.",
 	})
@@ -461,7 +462,9 @@ func runFile(args []string, stdout, stderr io.Writer) int {
 	srv := &mcp.Server{Eng: eng, WorkDirs: workDirs(cfg)}
 	res, err := srv.GetReportFile(cx, pos[0], pos[1], dir)
 	if err != nil {
-		var we *workdir.Error
+		// A work-directory refusal is the only mcptool.Error GetReportFile
+		// returns.
+		var we *mcptool.Error
 		if errors.As(err, &we) {
 			fmt.Fprintf(stderr, "opencti-lookup: --out %s: %s\n", out, visible(we.Message, false))
 			return exitError
