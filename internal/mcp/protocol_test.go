@@ -1,11 +1,8 @@
 package mcp
 
 import (
-	"context"
-	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/nlink-jp/mcp/client"
 	"github.com/nlink-jp/mcptool"
@@ -16,23 +13,6 @@ import (
 func stubServer(t *testing.T) *Server {
 	t.Helper()
 	return &Server{Eng: &stubEngine{}, Version: "v-test"}
-}
-
-// callText calls one tool with raw arguments and returns its first text block
-// and isError.
-func callText(t *testing.T, cl *client.Client, tool, args string) (string, bool) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	res, err := cl.CallTool(ctx, tool, json.RawMessage(args), nil)
-	if err != nil {
-		t.Fatalf("%s: %v", tool, err)
-	}
-	var block struct{ Text string }
-	if len(res.Content) == 0 || json.Unmarshal(res.Content[0], &block) != nil {
-		t.Fatalf("%s: content = %v", tool, res.Content)
-	}
-	return block.Text, res.IsError
 }
 
 // The client that opens the server receives the instructions, whichever era
