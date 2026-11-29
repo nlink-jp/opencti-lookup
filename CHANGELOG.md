@@ -26,8 +26,11 @@ adheres to [Semantic Versioning](https://semver.org/).
   - Results are JSON on one line (no indentation), and `<`, `>` and `&` arrive
     unescaped: in result values (names, descriptions, patterns, references,
     file names and the other text whoever fed the instance wrote) and in
-    error messages (the instance's error text, and those that quote the
-    caller's value, type, id or argument name). The values are the same.
+    error messages (the instance's error text, those that quote the caller's
+    value, type, id or argument name, and the work-directory refusals, which
+    quote the caller's `work_dir`, with their details). `get_report_file`'s
+    `work_dir` and `abs_path` arrive the same way. The values are the same.
+    An error object's keys now come as `code`, `message`, `details`.
   - The 128 KB ceiling measures the text as it is now sent (one line, HTML
     characters kept, escaped once more inside the response) instead of the
     indented text, so the point where a result is cut moves.

@@ -48,7 +48,7 @@ Follow mcptool's migration policy (`docs/en/migration.md`, through v0.1.5). The 
 6. **Tests (policy §5)**:
    - The tool tests sit on `tooltest`. The tests written as request lines stay, on a shim (`serveOverClient`) that turns each line into a call on a `tooltest` client.
    - One `tooltest.ProbeMatrix`, and one `tooltest.SchemaContract` with `get_report_file` as the tool that returns a path.
-   - The engine's tests pin the argument name of all 19 refusals. Every failure code has a test at the MCP level, with messages compared whole.
+   - The engine's tests pin the argument name of all 19 refusals. Every failure code has a test at the MCP level, with messages compared whole (a work-directory refusal against pathguard's own error under the same options). Only the encode-failure wording goes untested: the engine's types cannot fail to encode, so it is unreachable.
    - Before and after are compared with `mcpsnap` (before: a build of v0.2.0, with the credentials unset; every call it sends is refused while the arguments are read, so nothing reaches OpenCTI).
 7. **Dependency**: add `github.com/nlink-jp/mcptool` v0.1.5 (it takes `work_dir`, so the floor is v0.1.5; ADR-031 §3). `github.com/nlink-jp/mcp` becomes v0.4.0 (mcptool requires it).
 8. **Version**: a minor bump (v0.3.0).
@@ -57,8 +57,9 @@ Follow mcptool's migration policy (`docs/en/migration.md`, through v0.1.5). The 
 
 - A value's JSON is one line (no more indentation). The values are the same.
 - `<`, `>` and `&` arrive as they are, not as `\u003c`, `\u003e`, `\u0026`. The values are the same. Concretely:
-  - result values: the names, descriptions, patterns, references, file names and other text whoever fed the instance wrote.
-  - error texts: the instance's error bodies; the checks' messages that quote the caller's value, type or id; mcptool's `unknown argument "…"`, which quotes the caller's name.
+  - result values: the names, descriptions, patterns, references, file names and other text whoever fed the instance wrote; `get_report_file`'s `work_dir` and `abs_path` (the caller's directory).
+  - error texts: the instance's error bodies; the checks' messages that quote the caller's value, type or id; mcptool's `unknown argument "…"`, which quotes the caller's name; the work-directory refusals, which quote the caller's `work_dir`, and their details (`work_dir`, `resolved`, `path`); `internal_error` texts (Go error strings).
+- An error object's keys come in the order `code`, `message`, `details` instead of `code`, `details`, `message`.
 - The ceiling measures the form sent, so where a result is cut moves.
 - Argument errors take the codes in the table above, with the name in `details.argument`. An unknown name or a wrong type reads `unknown argument "…"` or `argument "…" must be …`.
 - In a call with several errors, the one reported first may change (unknown, then required, then type).
