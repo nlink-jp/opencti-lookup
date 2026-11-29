@@ -28,8 +28,9 @@ adheres to [Semantic Versioning](https://semver.org/).
     file names and the other text whoever fed the instance wrote) and in
     error messages (the instance's error text, those that quote the caller's
     value, type, id or argument name, and the work-directory refusals, which
-    quote the caller's `work_dir`, with their details). `get_report_file`'s
-    `work_dir` and `abs_path` arrive the same way. The values are the same.
+    quote the caller's `work_dir`, with their details, and the Go error text
+    an `internal_error` carries). `get_report_file`'s `work_dir` and
+    `abs_path` arrive the same way. The values are the same.
     An error object's keys now come as `code`, `message`, `details`.
   - The 128 KB ceiling measures the text as it is now sent (one line, HTML
     characters kept, escaped once more inside the response) instead of the
