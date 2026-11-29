@@ -34,6 +34,13 @@ adheres to [Semantic Versioning](https://semver.org/).
   - With several problems in one call, the first one reported may change
     (unknown → missing → type).
 
+### Fixed
+
+- The MCP server's diagnostics (a stdin that cannot be read, a malformed
+  request) went to the process's stderr, not to the stderr the `mcp`
+  subcommand was given. They go to the subcommand's stderr.
+
+
 ## [0.2.0] - 2026-11-28
 
 ### Added

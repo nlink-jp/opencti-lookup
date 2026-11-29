@@ -356,7 +356,7 @@ func runMCP(args []string, version string, stdin io.Reader, stdout, stderr io.Wr
 	for _, w := range cfg.Warnings {
 		fmt.Fprintf(stderr, "Warning: %s\n", w)
 	}
-	srv := &mcp.Server{Eng: newEngine(cfg), Version: version, WorkDirs: workDirs(cfg)}
+	srv := &mcp.Server{Eng: newEngine(cfg), Version: version, WorkDirs: workDirs(cfg), Log: stderr}
 	ms, err := srv.Build()
 	if err != nil {
 		fmt.Fprintf(stderr, "opencti-lookup: mcp: %v\n", err)

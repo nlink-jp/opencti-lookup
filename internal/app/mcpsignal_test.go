@@ -1,10 +1,13 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -47,5 +50,23 @@ func TestASignalEndsTheMCPServer(t *testing.T) {
 		if !slices.Contains(registered, want) {
 			t.Errorf("%v is not among the signals that end the server: %v", want, registered)
 		}
+	}
+}
+
+type brokenStdin struct{}
+
+func (brokenStdin) Read([]byte) (int, error) { return 0, errors.New("broken stdin") }
+
+// The mcp subcommand hands the protocol layer its own stderr: a warning goes
+// there, not to the process's stderr behind the caller's back.
+func TestTheMCPServerWarnsOnItsStderr(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("XDG_CACHE_HOME", home)
+	var stderr bytes.Buffer
+	_ = runMCP(nil, "test", brokenStdin{}, io.Discard, &stderr)
+	if !strings.Contains(stderr.String(), "reading stdin failed") {
+		t.Errorf("stderr = %q, want the protocol layer's warning", stderr.String())
 	}
 }
