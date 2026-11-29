@@ -3,12 +3,16 @@ package app
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/nlink-jp/mcptool"
+	"github.com/nlink-jp/mcptool/workdir"
 
 	"github.com/nlink-jp/opencti-lookup/internal/config"
 	"github.com/nlink-jp/opencti-lookup/internal/engine"
@@ -307,5 +311,16 @@ func TestMCPCommand(t *testing.T) {
 	var out, errb bytes.Buffer
 	if code := run([]string{"mcp", "extra"}, "v9", strings.NewReader(""), &out, &errb); code != exitError {
 		t.Fatal("mcp with an argument")
+	}
+}
+
+// The mcp subcommand's work-directory judge refuses a call without a
+// directory with pathguard's work_dir_required and this tool's own sentence.
+func TestTheWorkDirJudgeCarriesItsSentence(t *testing.T) {
+	_, err := workDirs(&config.Config{}).Resolve(context.Background(), "")
+	var me *mcptool.Error
+	if !errors.As(err, &me) || me.Code != workdir.CodeRequired ||
+		!strings.Contains(me.Message, "The attachment is written there and returned as a path, and a path you cannot open is worth nothing.") {
+		t.Errorf("no work directory: %v", err)
 	}
 }
