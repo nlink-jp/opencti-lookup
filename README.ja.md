@@ -142,7 +142,9 @@ opencti-lookup status
 `list_recent`、`get_report_file`、`server_status`、`get_usage`。`get_report_file` は
 呼び出し側の作業ディレクトリ（`work_dir` 引数、無ければ要求の `_meta` の
 `jp.nlink/work_dir`。組織 ADR-021）に書き、そのパスを返します。最初に `get_usage` を呼んでください。全体の説明と
-エラーへの対処表を返します。結果は 128 KB まで丸ごと返し、長い一覧は `limit` で抑え、
+エラーへの対処表を返します。ツールエラーは構造化 JSON（`{code, message, details}`）で、引数の誤りは
+`invalid_arguments`（必須の引数が無ければ `missing_argument`）として `details.argument` に名前を挙げます
+（名前は大文字小文字まで正確に照合）。結果は 128 KB まで丸ごと返し、長い一覧は `limit` で抑え、
 総数は常に示します。128 KB を超えた結果は、切れ目のきれいな所（末尾の値・行・外部参照、または
 いちばん長い文章）で詰め、何を詰めたかを `notes` に書きます。ページ送りのある一覧だけは、
 詰めずに `limit` を下げるよう求めます。大きな結果をファイルに退避するのはクライアントの役目です

@@ -153,7 +153,10 @@ Tools: `lookup_ioc`, `search_threats`, `get_entity`, `get_related`,
 `get_report_file` writes into the caller's work directory — its `work_dir`
 argument, or the request's `_meta` key `jp.nlink/work_dir` (organization
 ADR-021) — and returns the path. Call `get_usage` first: it is the
-full reference and the error-recovery table. Results are returned whole up to
+full reference and the error-recovery table. Tool errors are structured JSON
+(`{code, message, details}`) — an argument error is `invalid_arguments` (or
+`missing_argument` for a required one left out), naming the argument in
+`details.argument`, names matched exactly. Results are returned whole up to
 128 KB, with long lists capped by `limit` and totals always reported; past
 that a result is cut where the cut is clean (its last values, rows or
 references, or its longest text) and `notes` say what was cut — a paged list
