@@ -1,9 +1,8 @@
 // Package mcp is opencti-lookup's stdio MCP server, speaking both eras of the
 // protocol through nlink-jp/mcp (ADR-0001), on nlink-jp/mcptool's tool
-// conventions (ADR-0002), over the
-// shared engine, answering lookup_ioc, search_threats, get_entity,
-// get_related, get_reports, list_recent, get_report_file, server_status and
-// get_usage.
+// conventions (ADR-0002), over the shared engine, answering lookup_ioc,
+// search_threats, get_entity, get_related, get_reports, list_recent,
+// get_report_file, server_status and get_usage.
 //
 // This package is where the response budget lives. The engine returns complete
 // views; what one tool result may cost is decided here. Two backstops sit at
@@ -19,8 +18,8 @@
 //
 // get_usage is canonical: the embedded manual is what an agent reads before
 // its first call, and meta-tests pin it to the code. Tool errors are
-// structured JSON ({code, message, details}), returned as results rather than protocol
-// errors so that the model sees them. Tool text states triggers, contracts and
+// structured JSON ({code, message, details}), returned as results rather than
+// protocol errors so that the model sees them. Tool text states triggers, contracts and
 // provenance; it carries no defensive instructions — that layer belongs to the
 // runtime.
 //
