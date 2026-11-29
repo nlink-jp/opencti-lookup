@@ -17,6 +17,8 @@
 
 ## Decision
 
+> 決定 1（`(*Server).Serve` の形を残す）・2（`Workers`・`QueueDepth`・ログ）・3（`decodeArgs` による厳格な解釈と isError の文）と 6（信号で取り消す ctx を `Serve` に渡す）は、ADR-0002 で置き換えた。サーバは `(*Server).Build` と mcptool の `serve.Run` で動き（信号も `serve.Run` が受け持つ）、引数は mcptool が読み、作業ディレクトリは `mcptool/workdir` が決め、引数の誤りは `invalid_argument` から mcptool の `invalid_arguments`・`missing_argument` になって、名前を `details.argument` に挙げる（ほかの失敗のコードはいまのまま）。選択肢は mcptool の既定になり、値は同じである。
+
 共通の方針（nlink-jp/mcp の `docs/ja/server-migration.ja.md`、v0.3.0）に、shodan-lookup と同じく従う。
 
 1. **外から見える形は変えない（方針 §2）。** `(*Server).Serve(ctx, stdin, stdout)` の形を残す。中身は

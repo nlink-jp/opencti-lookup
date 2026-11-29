@@ -40,7 +40,6 @@ adheres to [Semantic Versioning](https://semver.org/).
   request) went to the process's stderr, not to the stderr the `mcp`
   subcommand was given. They go to the subcommand's stderr.
 
-
 ## [0.2.0] - 2026-11-28
 
 ### Added

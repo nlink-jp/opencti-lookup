@@ -69,6 +69,7 @@ mcptool の移行の方針（`docs/ja/migration.ja.md`、v0.1.5 まで）に従�
 ## 見つけた不具合
 
 - 引数の誤りが、どの引数かを持たない `invalid_argument` で返っていた（上の 2）。
+- MCP サーバの診断（読めない標準入力、壊れた要求）が、`mcp` サブコマンドに渡した stderr ではなく、プロセスの stderr に出ていた（vpn-lookup が v0.2.0 で直したのと同じ不具合）。`Server.Log` で受け取り、サブコマンドの stderr に出すようにした（`fix(mcp)` のコミット）。
 
 ## Consequences
 

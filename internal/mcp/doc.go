@@ -1,5 +1,6 @@
 // Package mcp is opencti-lookup's stdio MCP server, speaking both eras of the
-// protocol through nlink-jp/mcp's server.ToolServer (ADR-0001), over the
+// protocol through nlink-jp/mcp (ADR-0001), on nlink-jp/mcptool's tool
+// conventions (ADR-0002), over the
 // shared engine, answering lookup_ioc, search_threats, get_entity,
 // get_related, get_reports, list_recent, get_report_file, server_status and
 // get_usage.
@@ -13,17 +14,19 @@
 // is refused, because dropping rows would make its cursor skip them. Nothing
 // is spilled to a file: the calling runtime does that (organization ADR-021
 // §3). get_report_file's product is a file, so it writes one — into the
-// caller's work directory, judged by nlink-jp/pathguard.
+// caller's work directory, resolved by mcptool/workdir and judged by
+// nlink-jp/pathguard.
 //
 // get_usage is canonical: the embedded manual is what an agent reads before
 // its first call, and meta-tests pin it to the code. Tool errors are
-// structured JSON ({code, message}), returned as results rather than protocol
+// structured JSON ({code, message, details}), returned as results rather than protocol
 // errors so that the model sees them. Tool text states triggers, contracts and
 // provenance; it carries no defensive instructions — that layer belongs to the
 // runtime.
 //
-// Arguments are decoded strictly (decodeArgs): an undeclared argument is
-// refused by name, for every tool including those that take none.
+// mcptool decodes the arguments strictly before a handler runs: an undeclared
+// argument or a wrong type is invalid_arguments naming it, for every tool
+// including those that take none.
 //
 // The server ends at end of input, answering every request that arrived, or
 // on SIGINT or SIGTERM; notifications/cancelled cancels the one call it names.

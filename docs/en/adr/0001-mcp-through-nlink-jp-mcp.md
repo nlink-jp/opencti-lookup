@@ -18,6 +18,8 @@ Claude Code 2.1.311, gem-agent and lagent are all dual-era.
 
 ## Decision
 
+> Decisions 1 (`(*Server).Serve` keeps its shape), 2 (`Workers`, `QueueDepth`, the logger), 3 (`decodeArgs`'s strict decoding and the isError text) and 6 (a ctx cancelled by the signals passed to `Serve`) are superseded by ADR-0002: the server runs through `(*Server).Build` and mcptool's `serve.Run` (which takes the signals too), mcptool decodes the arguments, `mcptool/workdir` resolves the work directory, and an argument error moves from `invalid_argument` to mcptool's `invalid_arguments` or `missing_argument`, naming the argument in `details.argument` (the other failure codes stay). The options are mcptool's defaults, with the same values.
+
 Follow the common policy (nlink-jp/mcp's `docs/en/server-migration.md`, v0.3.0) as shodan-lookup does:
 
 1. **The shape seen from outside stays (policy §2).** `(*Server).Serve(ctx, stdin, stdout)` keeps its shape. Inside it is a

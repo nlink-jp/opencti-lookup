@@ -28,9 +28,10 @@ make vuln    # govulncheck over the build; `make package` runs it first and stop
 make e2e     # live tests against the dev stack (make dev-up and seed first)
 ```
 
-Go 1.25+. Three dependencies, all organization libraries: `github.com/nlink-jp/toml`
-(ADR-026), `github.com/nlink-jp/pathguard` (ADR-021/022) and
-`github.com/nlink-jp/mcp` (organization ADR-030; ADR-0001).
+Go 1.25+. Four dependencies, all organization libraries: `github.com/nlink-jp/toml`
+(ADR-026), `github.com/nlink-jp/pathguard` (ADR-021/022), `github.com/nlink-jp/mcp`
+for the MCP protocol (organization ADR-030; ADR-0001) and `github.com/nlink-jp/mcptool`
+for the tool conventions and the work directory (organization ADR-031; ADR-0002).
 
 The dev stack: `make dev-up` / `dev-down` / `dev-reset` (deletes data);
 seed with `dev/seed/push.sh`, `python3 -I dev/seed/readonly_user.py`,
@@ -49,7 +50,7 @@ internal/ioc/             Value classification, stored forms, STIX pattern liter
 internal/engine/          Shared core: lookup, search, entity, related, reports, recent, files, status
 internal/save/            Writes a download into the work directory through os.Root
 internal/app/             CLI shell: dispatch, flags, text and JSON rendering
-internal/mcp/             MCP tools on nlink-jp/mcp's server.ToolServer (both eras; ADR-0001), response budget, embedded usage.md
+internal/mcp/             MCP tools on nlink-jp/mcptool (protocol: nlink-jp/mcp, both eras; ADR-0001, ADR-0002), response budget, embedded usage.md
 internal/termsafe/        The one list of characters a terminal obeys
 e2e/                      Live tests (build tag e2e): engine and built binary
 dev/                      Development OpenCTI 6.7.4 stack, fixtures, queries, captures
@@ -80,7 +81,8 @@ rewritten on nlink-jp/toml instead of the siblings' hand-written TOML subset.
 - **Silent zero-row inputs are refused before sending**: nonexistent ids
   (existence checked first → `not_found`), unknown target types (checked
   against a list), unknown relationship types (OpenCTI's `UNSUPPORTED_ERROR`
-  mapped to `invalid_argument`).
+  mapped to `invalid_argument`, which the MCP tools answer as
+  `invalid_arguments` naming `relationship_types`).
 - **Partial success is failure.** Any `errors` entry fails the call;
   `extensions.cause` is never passed on.
 - **The response budget lives at the MCP boundary.** Descriptions and patterns
@@ -105,14 +107,22 @@ rewritten on nlink-jp/toml instead of the siblings' hand-written TOML subset.
 
 ## Gotchas
 
-- **The MCP protocol is nlink-jp/mcp's** (ADR-0001, organization ADR-030 §6).
-  `internal/mcp` never handles `initialize` or `server/discover` itself: `Serve`
-  registers `toolDefinitions()` on a `server.ToolServer` and each handler calls
-  `callTool`. Tests replay their requests through the module's `client`
-  (`clienttest_test.go`) and run its three probe clients; do not write the
-  handshake by hand in a test. Before initialize, `tools/*` is -32602 — the
-  module's rule, not a defect. Argument names are matched exactly
-  (`decodeArgs`, `argNames`).
+- **The MCP protocol is nlink-jp/mcp's, the tool conventions nlink-jp/mcptool's**
+  (ADR-0001, ADR-0002; organization ADR-030, ADR-031). `internal/mcp` never
+  handles `initialize`, `_meta` or argument decoding itself: `(*Server).Build`
+  registers `toolDefinitions()` with `mcptool.Add` / `AddNoArgs`, `runMCP`
+  runs it with `serve.Run`, and `get_report_file` gets its directory from
+  `mcptool/workdir`'s `Resolve(ctx, a.WorkDir)` — never from `a.WorkDir`
+  directly, which arrives empty when the runtime names it in `_meta`. Every
+  engine refusal names its argument with `invalid(arg, …)` (`Error.Arg`), and
+  `toolError` maps it to `invalid_arguments` naming it; give a new refusal its
+  name (`TestEveryRefusalNamesItsArgument` pins them), and do not copy an
+  engine check into a handler. Tests run on `mcptool/tooltest`
+  (`clienttest_test.go`: `openWith`, `toolErr`, `serveOverClient` for the
+  tests written as request lines, the probe matrix, the schema contract);
+  compare codes and messages whole — `invalid_arguments` contains
+  `invalid_argument`. Before initialize, `tools/*` is -32602 — the module's
+  rule, not a defect.
 
 Measured on OpenCTI 6.7.4 (2026-11-06). Re-measure before trusting them on
 another version.

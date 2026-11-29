@@ -69,6 +69,7 @@ These changes go in one commit. Each comes from replacing the shell with mcptool
 ## Defects found
 
 - An argument error came back as `invalid_argument`, which does not say which argument (item 2 above).
+- The MCP server's diagnostics (a stdin that cannot be read, a malformed request) went to the process's stderr, not to the one the `mcp` subcommand was given (the defect vpn-lookup fixed in v0.2.0). They come in through `Server.Log` and go to the subcommand's stderr (the `fix(mcp)` commit).
 
 ## Consequences
 
