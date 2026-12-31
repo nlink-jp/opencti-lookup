@@ -28,7 +28,7 @@ make vuln    # govulncheck over the build; `make package` runs it first and stop
 make e2e     # live tests against the dev stack (make dev-up and seed first)
 ```
 
-Go 1.25+. Four dependencies, all organization libraries: `github.com/nlink-jp/toml`
+Go 1.27.5+. Four dependencies, all organization libraries: `github.com/nlink-jp/toml`
 (ADR-026), `github.com/nlink-jp/pathguard` (ADR-021/022), `github.com/nlink-jp/mcp`
 for the MCP protocol (organization ADR-030; ADR-0001) and `github.com/nlink-jp/mcptool`
 for the tool conventions and the work directory (organization ADR-031; ADR-0002).

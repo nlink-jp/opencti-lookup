@@ -26,7 +26,7 @@ tested against OpenCTI 6.7.4. Versions are in [CHANGELOG.md](CHANGELOG.md).
 - An OpenCTI instance — **verified against 6.7.4**; another version may reject
   queries (`server_status` says which version the instance runs) — its URL,
   and an API key.
-- Go 1.25+ to build.
+- Go 1.27.5+ to build.
 
 ## Installation
 
